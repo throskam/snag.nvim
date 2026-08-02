@@ -1,0 +1,229 @@
+*snag.txt*    Review your own branch inside Neovim
+
+==============================================================================
+CONTENTS                                                        *snag-contents*
+
+  1. Introduction ................................. |snag-introduction|
+  2. Requirements ................................. |snag-requirements|
+  3. Installation ................................. |snag-installation|
+  4. Workflow ..................................... |snag-workflow|
+  5. Commands ..................................... |snag-commands|
+  6. Mappings ..................................... |snag-mappings|
+  7. Lua API ...................................... |snag-api|
+  8. Comments ..................................... |snag-comments|
+  9. Bases ........................................ |snag-bases|
+  10. Health ...................................... |snag-health|
+
+==============================================================================
+1. INTRODUCTION                                             *snag-introduction*
+
+snag.nvim turns a branch into a review session: pick a comparison base, walk
+the changed files as ordinary buffers, leave range comments, browse them, and
+export the lot as Markdown.
+
+It deliberately does not implement a diff viewer. gitsigns.nvim already shows
+the diff against any base, so this plugin sets that base and gets out of the
+way — you review in the real buffers, with your own maps and LSP.
+
+==============================================================================
+2. REQUIREMENTS                                             *snag-requirements*
+
+  - Neovim >= 0.12
+  - gitsigns.nvim (diff signs, hunk preview, `]c` / `[c`)
+  - `git` in $PATH
+
+==============================================================================
+3. INSTALLATION                                             *snag-installation*
+
+With lazy.nvim: >lua
+    {
+      "throskam/snag.nvim",
+      dependencies = { "lewis6991/gitsigns.nvim" },
+      cmd = {
+        "SnagBase",
+        "SnagOpen",
+        "SnagComment",
+        "SnagToggleText",
+        "SnagList",
+        "SnagReset",
+        "SnagExport",
+      },
+      keys = {
+        { "<leader>sb", "<Plug>(snag-base)", desc = "Set review base" },
+        { "<leader>so", "<Plug>(snag-open)", desc = "Open changed files" },
+        { "<leader>sc", "<Plug>(snag-comment)", mode = { "n", "x" },
+          desc = "Add/edit comment" },
+        { "<leader>st", "<Plug>(snag-toggle-text)", desc = "Toggle text" },
+        { "<leader>sl", "<Plug>(snag-list)", desc = "Browse comments" },
+        { "<leader>sR", "<Plug>(snag-reset)", desc = "Reset comments" },
+        { "<leader>sx", "<Plug>(snag-export)", desc = "Export comments" },
+      },
+    }
+<
+Or with Neovim's built-in plugin manager: >lua
+    vim.pack.add({
+      "https://github.com/lewis6991/gitsigns.nvim",
+      "https://github.com/throskam/snag.nvim",
+    })
+<
+Both managers generate the help tags for this file themselves.
+
+No |setup()| call is needed. The commands, mappings and autocommands are
+registered by the plugin file, and nothing else is loaded until you run your
+first review command.
+
+==============================================================================
+4. WORKFLOW                                                     *snag-workflow*
+
+  1. |:SnagBase| — pick what to compare against. This only sets the gitsigns
+     diff base and refreshes the changed-file list; it opens no buffers and
+     never touches your comments.
+
+  2. |:SnagOpen| — close every buffer, then open each changed file. If no
+     base is set yet, one is auto-detected. Move around with your normal
+     buffer commands or a picker.
+
+  3. Read the diff with your gitsigns maps (`]c`, `[c`, hunk preview).
+
+  4. |:SnagComment| on a line or a visual selection. A scratch buffer opens
+     for the comment text; write as many lines as you like, then `<CR>` in
+     normal mode (or `:w`) to save, or `q` to cancel. Running the command
+     again on a commented line edits that comment; saving an empty buffer
+     deletes it. The text appears as virtual lines below the range.
+
+  5. |:SnagList| lists every comment through |vim.ui.select()| and jumps
+     to the one you pick.
+
+  6. Reviewing a file just means closing its buffer with |:bd|.
+
+  7. |:SnagExport| opens a Markdown scratch buffer holding every comment with
+     its quoted code. Edit it, copy it wherever you need; `q` closes it.
+
+==============================================================================
+5. COMMANDS                                                     *snag-commands*
+
+                                                                    *:SnagBase*
+:SnagBase               Pick the comparison base, or reset to normal gitsigns
+                        behaviour (diff against the index).
+
+                                                                    *:SnagOpen*
+:SnagOpen               Close all buffers and open every changed file for the
+                        current base, auto-detecting a base if none is set.
+                        Rescans the working tree, so files changed since the
+                        base was picked are included.
+
+                                                                 *:SnagComment*
+:SnagComment            Add a comment on the current line, or edit the comment
+                        already covering it. Also works on a visual selection.
+                        Opens a scratch buffer: `<CR>` or `:w` saves, `q`
+                        cancels, and saving it empty deletes the comment.
+                        Comments may span multiple lines.
+
+                                                              *:SnagToggleText*
+:SnagToggleText         Hide or show the text of all comments. The anchors are
+                        kept, so toggling back restores everything.
+
+                                                                    *:SnagList*
+:SnagList               Browse all comments and jump to one.
+
+                                                                  *:SnagExport*
+:SnagExport             Open a Markdown scratch buffer with every comment and
+                        the code it refers to.
+
+                                                                   *:SnagReset*
+:SnagReset              Delete every comment, after a confirmation prompt.
+
+==============================================================================
+6. MAPPINGS                                                     *snag-mappings*
+
+No keys are bound for you. Each command has a <Plug> mapping to bind yourself:
+
+    <Plug>(snag-base)             |:SnagBase|
+    <Plug>(snag-open)             |:SnagOpen|
+    <Plug>(snag-comment)          |:SnagComment|   (normal and visual)
+    <Plug>(snag-toggle-text)      |:SnagToggleText|
+    <Plug>(snag-list)             |:SnagList|
+    <Plug>(snag-reset)            |:SnagReset|
+    <Plug>(snag-export)           |:SnagExport|
+
+==============================================================================
+7. LUA API                                                           *snag-api*
+
+For binding functions directly instead of the <Plug> mappings: >lua
+    require("snag").base()
+    require("snag").open()
+    require("snag").comment()
+    require("snag").toggle_text()
+    require("snag").list()
+    require("snag").reset()
+    require("snag").export()
+<
+                                                                 *snag.setup()*
+require("snag").setup()
+                        Accepted and ignored, so plugin managers configured to
+                        call it keep working. There is nothing to configure.
+
+==============================================================================
+8. COMMENTS                                                     *snag-comments*
+
+Comments live in memory for the editor session — export is the save. Changing
+the base keeps them; |:SnagReset| is the only thing that clears them.
+
+Comments are not restricted to the diff. Any line of any file inside the
+repository can take one, changed or not: the base and gitsigns decide only what
+you are shown, never what you may annotate.
+
+Each comment is identified by its repository-relative path and line range, and
+is anchored to an |extmark| while its file is open, so edits above it move it
+along. When the buffer is unloaded the live position is written back to the
+comment, and re-anchored the next time the file is opened. This is what lets
+comments survive |:SnagOpen|, which wipes every buffer.
+
+If a file shrinks below a comment's line while it is closed, the comment
+re-anchors to the last line rather than being lost.
+
+==============================================================================
+9. BASES                                                           *snag-bases*
+
+|:SnagBase| offers:
+
+Base branch — auto-detect
+        Diffs against the merge-base with the branch this one appears to have
+        been cut from. git records no "target branch" locally, so this is a
+        heuristic: among integration branches on the remote (main, master,
+        develop, staging, trunk, production, release and friends), it picks the
+        one HEAD has diverged from by the fewest commits, and falls back to the
+        most recently updated other remote branches.
+
+Base branch — choose from list
+        Pick any local or remote-tracking branch, then diff against its
+        merge-base. Integration branches sort to the top; `main` and
+        `origin/main` collapse to one entry.
+
+Since last push
+        Diffs against `@{upstream}`. Errors if the branch has no upstream.
+
+Last commit
+        Diffs against `HEAD~1`.
+
+Uncommitted
+        Diffs against `HEAD`: staged plus unstaged work.
+
+Reset — normal gitsigns
+        Clears the review base so gitsigns diffs against the index again.
+        Comments are untouched.
+
+The changed-file list always includes untracked, non-ignored files, which
+`git diff` alone does not report.
+
+==============================================================================
+10. HEALTH                                                        *snag-health*
+
+>vim
+    :checkhealth snag
+<
+Reports the Neovim version, the `git` version, whether gitsigns.nvim was
+found, whether the current directory is inside a repository, and the current
+review base if one is set.
+
+vim:tw=78:ts=8:ft=help:norl:
